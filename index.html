@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Task Tracker Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body class="bg-gray-950 text-white min-h-screen pb-20 font-sans">
+    <div id="mainPage" class="max-w-md mx-auto p-6">
+      <div class="flex justify-between items-center mb-8">
+        <h1 class="text-2xl font-bold text-blue-400">Daily Log</h1>
+        <button
+          onclick="showPage('setupPage')"
+          class="bg-gray-800 px-4 py-2 rounded-lg text-sm border border-gray-700"
+        >
+          + Add Tasks
+        </button>
+      </div>
+
+      <div class="mb-6 text-center">
+        <input
+          type="date"
+          id="datePicker"
+          onchange="renderDailyList()"
+          class="w-full bg-gray-900 border border-gray-800 p-3 rounded-xl outline-none text-blue-400 font-bold text-center"
+        />
+      </div>
+
+      <div id="dailyList" class="space-y-3"></div>
+
+      <button
+        onclick="showPage('graphPage')"
+        class="fixed bottom-6 right-6 w-14 h-14 bg-blue-600 rounded-full shadow-lg flex items-center justify-center text-2xl"
+      >
+        📊
+      </button>
+    </div>
+
+    <div id="setupPage" class="hidden max-w-md mx-auto p-6">
+      <h1 class="text-2xl font-bold mb-6 text-emerald-400">Settings</h1>
+
+      <div class="bg-gray-900 p-5 rounded-2xl border border-gray-800 mb-6">
+        <h2
+          class="text-xs font-bold text-gray-500 mb-3 uppercase tracking-wider"
+        >
+          Add New Task
+        </h2>
+        <input
+          type="text"
+          id="taskInput"
+          placeholder="Task Name"
+          class="w-full bg-gray-800 p-3 rounded-lg mb-3 outline-none"
+        />
+        <input
+          type="number"
+          id="goalInput"
+          placeholder="Total Goal Hours"
+          class="w-full bg-gray-800 p-3 rounded-lg mb-4 outline-none"
+        />
+        <button
+          onclick="saveNewTask()"
+          class="w-full bg-emerald-600 py-3 rounded-xl font-bold"
+        >
+          SUBMIT & SAVE
+        </button>
+      </div>
+
+      <div id="taskList" class="space-y-2 text-sm text-gray-400 mb-8"></div>
+
+      <div class="border-t border-gray-800 pt-6 space-y-3">
+        <h2
+          class="text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider"
+        >
+          Backup & Restore
+        </h2>
+        <button
+          onclick="exportData()"
+          class="w-full bg-gray-800 py-2 rounded-lg text-sm text-gray-300 border border-gray-700"
+        >
+          Download Backup (.json)
+        </button>
+        <label
+          class="block w-full bg-gray-800 py-2 rounded-lg text-sm text-center text-gray-300 border border-gray-700 cursor-pointer"
+        >
+          Upload Backup
+          <input
+            type="file"
+            id="importFile"
+            class="hidden"
+            onchange="importData(event)"
+          />
+        </label>
+      </div>
+
+      <button
+        onclick="showPage('mainPage')"
+        class="mt-8 text-gray-500 underline w-full text-center"
+      >
+        Back to Daily Log
+      </button>
+    </div>
+
+    <div
+      id="graphPage"
+      class="hidden fixed inset-0 bg-gray-950 p-6 flex flex-col"
+    >
+      <div class="flex justify-between items-center mb-6">
+        <select
+          id="graphSelect"
+          onchange="renderChart()"
+          class="bg-gray-900 border border-gray-800 p-2 rounded-lg text-sm outline-none w-2/3 text-blue-400 font-bold"
+        ></select>
+        <button onclick="showPage('mainPage')" class="text-3xl">&times;</button>
+      </div>
+      <div class="flex-grow">
+        <canvas id="progressChart"></canvas>
+      </div>
+      <div
+        id="progressSummary"
+        class="mt-6 p-6 bg-gray-900 rounded-2xl text-center border border-gray-800"
+      ></div>
+    </div>
+
+    <script>
+      let config = JSON.parse(localStorage.getItem("user_tasks") || "[]");
+      let logs = JSON.parse(localStorage.getItem("user_logs") || "{}");
+
+      const datePicker = document.getElementById("datePicker");
+      datePicker.valueAsDate = new Date();
+
+      function showPage(pageId) {
+        ["mainPage", "setupPage", "graphPage"].forEach((id) =>
+          document.getElementById(id).classList.add("hidden"),
+        );
+        document.getElementById(pageId).classList.remove("hidden");
+        if (pageId === "mainPage") renderDailyList();
+        if (pageId === "setupPage") renderSetupList();
+        if (pageId === "graphPage") setupGraph();
+      }
+
+      function saveNewTask() {
+        const name = document.getElementById("taskInput").value;
+        const goal = parseFloat(document.getElementById("goalInput").value);
+        if (name && goal) {
+          config.push({ name, goal });
+          localStorage.setItem("user_tasks", JSON.stringify(config));
+          document.getElementById("taskInput").value = "";
+          document.getElementById("goalInput").value = "";
+          showPage("mainPage");
+        }
+      }
+
+      function renderSetupList() {
+        const list = document.getElementById("taskList");
+        list.innerHTML = config
+          .map(
+            (t, i) => `
+                <div class="flex justify-between items-center bg-gray-800/30 p-2 rounded">${t.name} (${t.goal}h) 
+                <button onclick="deleteTask(${i})" class="text-red-500 bg-red-900/20 px-2 py-1 rounded text-xs">Remove</button></div>
+            `,
+          )
+          .join("");
+      }
+
+      function deleteTask(i) {
+        if (
+          confirm(
+            "Delete this task? History remains in logs but task will disappear from daily list.",
+          )
+        ) {
+          config.splice(i, 1);
+          localStorage.setItem("user_tasks", JSON.stringify(config));
+          renderSetupList();
+        }
+      }
+
+      function renderDailyList() {
+        const date = datePicker.value;
+        const dayData = logs[date] || {};
+        const container = document.getElementById("dailyList");
+        if (config.length === 0) {
+          container.innerHTML = `<p class="text-gray-600 text-center mt-10 text-sm italic">Tap "+ Add Tasks" to begin.</p>`;
+          return;
+        }
+        container.innerHTML = config
+          .map(
+            (t) => `
+                <div class="bg-gray-900 p-4 rounded-xl flex justify-between items-center border border-gray-800">
+                    <span class="font-medium">${t.name}</span>
+                    <input type="number" step="0.5" placeholder="0" value="${dayData[t.name] || ""}" 
+                        onchange="updateLog('${t.name}', this.value)"
+                        class="w-16 bg-gray-850 border-b border-gray-700 text-center text-blue-400 font-bold outline-none">
+                </div>
+            `,
+          )
+          .join("");
+      }
+
+      function updateLog(task, val) {
+        const date = datePicker.value;
+        if (!logs[date]) logs[date] = {};
+        logs[date][task] = parseFloat(val) || 0;
+        localStorage.setItem("user_logs", JSON.stringify(logs));
+      }
+
+      // --- BACKUP & RESTORE LOGIC ---
+      function exportData() {
+        const dataStr = JSON.stringify({ config, logs });
+        const dataUri =
+          "data:application/json;charset=utf-8," + encodeURIComponent(dataStr);
+        const exportFileDefaultName = "my_task_backup.json";
+        const linkElement = document.createElement("a");
+        linkElement.setAttribute("href", dataUri);
+        linkElement.setAttribute("download", exportFileDefaultName);
+        linkElement.click();
+      }
+
+      function importData(event) {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const imported = JSON.parse(e.target.result);
+            if (imported.config && imported.logs) {
+              config = imported.config;
+              logs = imported.logs;
+              localStorage.setItem("user_tasks", JSON.stringify(config));
+              localStorage.setItem("user_logs", JSON.stringify(logs));
+              alert("Data restored successfully!");
+              showPage("mainPage");
+            }
+          } catch (err) {
+            alert("Invalid file format.");
+          }
+        };
+        reader.readAsText(event.target.files[0]);
+      }
+
+      // --- CHART LOGIC ---
+      let myChart = null;
+      function setupGraph() {
+        const select = document.getElementById("graphSelect");
+        if (config.length === 0) {
+          document.getElementById("progressSummary").innerHTML =
+            "Add a task first!";
+          return;
+        }
+        select.innerHTML = config
+          .map((t) => `<option value="${t.name}">${t.name}</option>`)
+          .join("");
+        renderChart();
+      }
+
+      function renderChart() {
+        const taskName = document.getElementById("graphSelect").value;
+        const taskObj = config.find((t) => t.name === taskName);
+        const maxGoalAcrossTasks =
+          config.length > 0 ? Math.max(...config.map((t) => t.goal)) : 10;
+        const dates = Object.keys(logs).sort();
+        let totalDone = 0;
+        const history = dates.map((d) => {
+          totalDone += logs[d][taskName] || 0;
+          return totalDone;
+        });
+
+        const ctx = document.getElementById("progressChart").getContext("2d");
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: dates.map((d) => d.split("-").slice(1).join("/")),
+            datasets: [
+              {
+                data: history,
+                borderColor: "#3b82f6",
+                backgroundColor: "rgba(59, 130, 246, 0.1)",
+                fill: true,
+                tension: 0.3,
+                pointBackgroundColor: "#3b82f6",
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: {
+                beginAtZero: true,
+                max: maxGoalAcrossTasks,
+                grid: { color: "#1f2937" },
+                ticks: { color: "#9ca3af" },
+              },
+              x: { grid: { display: false }, ticks: { color: "#9ca3af" } },
+            },
+            plugins: { legend: { display: false } },
+          },
+        });
+
+        const remaining = Math.max(0, taskObj.goal - totalDone);
+        const percent = ((totalDone / taskObj.goal) * 100).toFixed(1);
+        document.getElementById("progressSummary").innerHTML = `
+                <div class="text-3xl font-bold text-blue-400">${percent}%</div>
+                <div class="text-gray-400 text-sm mt-1">Goal: ${taskObj.goal}h | Done: ${totalDone}h</div>
+                <div class="mt-4 text-emerald-400 font-semibold">${remaining} hours to go!</div>
+            `;
+      }
+
+      window.onload = renderDailyList;
+    </script>
+  </body>
+</html>
