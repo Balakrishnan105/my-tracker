@@ -1,597 +1,315 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pure Bodybuilding Tracker Pro</title>
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <style>
-        body {
-            background-color: #0f172a;
-            color: #f8fafc;
-            font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            -webkit-tap-highlight-color: transparent;
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Task Tracker Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body class="bg-gray-950 text-white min-h-screen pb-20 font-sans">
+    <div id="mainPage" class="max-w-md mx-auto p-6">
+      <div class="flex justify-between items-center mb-8">
+        <h1 class="text-2xl font-bold text-blue-400">Daily Log</h1>
+        <button
+          onclick="showPage('setupPage')"
+          class="bg-gray-800 px-4 py-2 rounded-lg text-sm border border-gray-700"
+        >
+          + Add Tasks
+        </button>
+      </div>
+
+      <div class="mb-6 text-center">
+        <input
+          type="date"
+          id="datePicker"
+          onchange="renderDailyList()"
+          class="w-full bg-gray-900 border border-gray-800 p-3 rounded-xl outline-none text-blue-400 font-bold text-center"
+        />
+      </div>
+
+      <div id="dailyList" class="space-y-3"></div>
+
+      <button
+        onclick="showPage('graphPage')"
+        class="fixed bottom-6 right-6 w-14 h-14 bg-blue-600 rounded-full shadow-lg flex items-center justify-center text-2xl"
+      >
+        📊
+      </button>
+    </div>
+
+    <div id="setupPage" class="hidden max-w-md mx-auto p-6">
+      <h1 class="text-2xl font-bold mb-6 text-emerald-400">Settings</h1>
+
+      <div class="bg-gray-900 p-5 rounded-2xl border border-gray-800 mb-6">
+        <h2
+          class="text-xs font-bold text-gray-500 mb-3 uppercase tracking-wider"
+        >
+          Add New Task
+        </h2>
+        <input
+          type="text"
+          id="taskInput"
+          placeholder="Task Name"
+          class="w-full bg-gray-800 p-3 rounded-lg mb-3 outline-none"
+        />
+        <input
+          type="number"
+          id="goalInput"
+          placeholder="Total Goal Hours"
+          class="w-full bg-gray-800 p-3 rounded-lg mb-4 outline-none"
+        />
+        <button
+          onclick="saveNewTask()"
+          class="w-full bg-emerald-600 py-3 rounded-xl font-bold"
+        >
+          SUBMIT & SAVE
+        </button>
+      </div>
+
+      <div id="taskList" class="space-y-2 text-sm text-gray-400 mb-8"></div>
+
+      <div class="border-t border-gray-800 pt-6 space-y-3">
+        <h2
+          class="text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider"
+        >
+          Backup & Restore
+        </h2>
+        <button
+          onclick="exportData()"
+          class="w-full bg-gray-800 py-2 rounded-lg text-sm text-gray-300 border border-gray-700"
+        >
+          Download Backup (.json)
+        </button>
+        <label
+          class="block w-full bg-gray-800 py-2 rounded-lg text-sm text-center text-gray-300 border border-gray-700 cursor-pointer"
+        >
+          Upload Backup
+          <input
+            type="file"
+            id="importFile"
+            class="hidden"
+            onchange="importData(event)"
+          />
+        </label>
+      </div>
+
+      <button
+        onclick="showPage('mainPage')"
+        class="mt-8 text-gray-500 underline w-full text-center"
+      >
+        Back to Daily Log
+      </button>
+    </div>
+
+    <div
+      id="graphPage"
+      class="hidden fixed inset-0 bg-gray-950 p-6 flex flex-col"
+    >
+      <div class="flex justify-between items-center mb-6">
+        <select
+          id="graphSelect"
+          onchange="renderChart()"
+          class="bg-gray-900 border border-gray-800 p-2 rounded-lg text-sm outline-none w-2/3 text-blue-400 font-bold"
+        ></select>
+        <button onclick="showPage('mainPage')" class="text-3xl">&times;</button>
+      </div>
+      <div class="flex-grow">
+        <canvas id="progressChart"></canvas>
+      </div>
+      <div
+        id="progressSummary"
+        class="mt-6 p-6 bg-gray-900 rounded-2xl text-center border border-gray-800"
+      ></div>
+    </div>
+
+    <script>
+      let config = JSON.parse(localStorage.getItem("user_tasks") || "[]");
+      let logs = JSON.parse(localStorage.getItem("user_logs") || "{}");
+
+      const datePicker = document.getElementById("datePicker");
+      datePicker.valueAsDate = new Date();
+
+      function showPage(pageId) {
+        ["mainPage", "setupPage", "graphPage"].forEach((id) =>
+          document.getElementById(id).classList.add("hidden"),
+        );
+        document.getElementById(pageId).classList.remove("hidden");
+        if (pageId === "mainPage") renderDailyList();
+        if (pageId === "setupPage") renderSetupList();
+        if (pageId === "graphPage") setupGraph();
+      }
+
+      function saveNewTask() {
+        const name = document.getElementById("taskInput").value;
+        const goal = parseFloat(document.getElementById("goalInput").value);
+        if (name && goal) {
+          config.push({ name, goal });
+          localStorage.setItem("user_tasks", JSON.stringify(config));
+          document.getElementById("taskInput").value = "";
+          document.getElementById("goalInput").value = "";
+          showPage("mainPage");
         }
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: #1e293b; }
-        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
-    </style>
-</head>
-<body>
+      }
 
-    <div id="root"></div>
+      function renderSetupList() {
+        const list = document.getElementById("taskList");
+        list.innerHTML = config
+          .map(
+            (t, i) => `
+                <div class="flex justify-between items-center bg-gray-800/30 p-2 rounded">${t.name} (${t.goal}h) 
+                <button onclick="deleteTask(${i})" class="text-red-500 bg-red-900/20 px-2 py-1 rounded text-xs">Remove</button></div>
+            `,
+          )
+          .join("");
+      }
 
-    <script type="text/babel">
-        const { useState, useEffect } = React;
+      function deleteTask(i) {
+        if (
+          confirm(
+            "Delete this task? History remains in logs but task will disappear from daily list.",
+          )
+        ) {
+          config.splice(i, 1);
+          localStorage.setItem("user_tasks", JSON.stringify(config));
+          renderSetupList();
+        }
+      }
 
-        // 1. Program Structure Configurations
-        const PROGRAM_ROTATION = [
-            { id: 'pull_1', name: 'Pull #1 (Lat Focused)' },
-            { id: 'push_1', name: 'Push #1' },
-            { id: 'legs_1', name: 'Legs #1' },
-            { id: 'arms_1', name: 'Arms & Weak Points #1' },
-            { id: 'rest_day', name: 'Rest Day' }
-        ];
-
-        const EXERCISE_TEMPLATES = {
-            pull_1: [
-                { name: 'Cross-Body Lat Pull-Around', earlySets: 2, lastSets: 1 },
-                { name: 'Snatch-Grip RDL', earlySets: 2, lastSets: 1 },
-                { name: 'Machine Seated Row', earlySets: 1, lastSets: 1 },
-                { name: 'Straight-Bar Lat Prayer', earlySets: 1, lastSets: 1 },
-                { name: 'EZ Bar Preacher Curl', earlySets: 1, lastSets: 1 },
-                { name: 'Lying Paused Rope Face Pulls', earlySets: 1, lastSets: 1 }
-            ],
-            push_1: [
-                { name: 'Cuffed Behind-The-Back Lateral Raise', earlySets: 2, lastSets: 1 },
-                { name: 'Incline Bench Press', earlySets: 2, lastSets: 1 },
-                { name: 'Pec Deck (w/ Integrated Partials)', earlySets: 1, lastSets: 1 },
-                { name: 'Overhead Cable Triceps Extension', earlySets: 1, lastSets: 1 },
-                { name: 'Triceps Pressdown', earlySets: 1, lastSets: 1 },
-                { name: 'Cable Kneeling Crunch', earlySets: 2, lastSets: 1 }
-            ],
-            legs_1: [
-                { name: 'Smith Machine Squat', earlySets: 2, lastSets: 1 },
-                { name: 'Machine Hip Adduction', earlySets: 1, lastSets: 1 },
-                { name: 'Hack Squat', earlySets: 1, lastSets: 1 },
-                { name: 'Leg Press Calf Press', earlySets: 2, lastSets: 1 },
-                { name: 'Leg Extensions', earlySets: 1, lastSets: 1 }
-            ],
-            arms_1: [
-                { name: 'Machine Shoulder Press', earlySets: 2, lastSets: 1 },
-                { name: 'Dumbbell Seated Tricep Press', earlySets: 1, lastSets: 1 },
-                { name: 'EZ-Bar Skull Crusher', earlySets: 1, lastSets: 1 },
-                { name: 'Kneeling Overhead Cable Curl', earlySets: 1, lastSets: 1 },
-                { name: 'Cable Tricep Kickback', earlySets: 1, lastSets: 1 },
-                { name: 'Incline DB Stretch-Curl', earlySets: 1, lastSets: 1 }
-            ]
-        };
-
-        // 2. IndexedDB Database Helper Wrapper
-        const initDB = () => {
-            return new Promise((resolve, reject) => {
-                const request = indexedDB.open('PureBodybuildingDB', 1);
-                request.onupgradeneeded = (e) => {
-                    const db = e.target.result;
-                    if (!db.objectStoreNames.contains('history')) {
-                        db.createObjectStore('history', { keyPath: 'id' });
-                    }
-                    if (!db.objectStoreNames.contains('settings')) {
-                        db.createObjectStore('settings', { keyPath: 'key' });
-                    }
-                };
-                request.onsuccess = (e) => resolve(e.target.result);
-                request.onerror = (e) => reject(e.target.error);
-            });
-        };
-
-        const getAllFromStore = (db, storeName) => {
-            return new Promise((resolve) => {
-                const transaction = db.transaction(storeName, 'readonly');
-                const store = transaction.objectStore(storeName);
-                const request = store.getAll();
-                request.onsuccess = () => resolve(request.result);
-            });
-        };
-
-        const saveToStore = (db, storeName, data) => {
-            return new Promise((resolve) => {
-                const transaction = db.transaction(storeName, 'readwrite');
-                const store = transaction.objectStore(storeName);
-                store.put(data);
-                transaction.oncomplete = () => resolve();
-            });
-        };
-
-        const deleteFromStore = (db, storeName, id) => {
-            return new Promise((resolve) => {
-                const transaction = db.transaction(storeName, 'readwrite');
-                const store = transaction.objectStore(storeName);
-                store.delete(id);
-                transaction.oncomplete = () => resolve();
-            });
-        };
-
-        function App() {
-            const [db, setDb] = useState(null);
-            const [activeTab, setActiveTab] = useState('dashboard');
-            const [unit, setUnit] = useState('kgs');
-            const [rotationIndex, setRotationIndex] = useState(0);
-            const [history, setHistory] = useState([]);
-            const [activeWorkout, setActiveWorkout] = useState(null);
-            const [loading, setLoading] = useState(true);
-
-            // Initialize database connection and load dataset
-            useEffect(() => {
-                initDB().then(async (database) => {
-                    setDb(database);
-                    
-                    // Hydrate settings store parameters
-                    const settings = await getAllFromStore(database, 'settings');
-                    const unitSetting = settings.find(s => s.key === 'unit');
-                    const rotationSetting = settings.find(s => s.key === 'rotationIndex');
-                    
-                    if (unitSetting) setUnit(unitSetting.value);
-                    if (rotationSetting) setRotationIndex(rotationSetting.value);
-
-                    // Hydrate history list log
-                    const rawHistory = await getAllFromStore(database, 'history');
-                    // Sort descending chronologically
-                    rawHistory.sort((a, b) => b.id - a.id);
-                    setHistory(rawHistory);
-                    
-                    setLoading(false);
-                }).catch(err => {
-                    console.error("IndexedDB configuration fault:", err);
-                    setLoading(false);
-                });
-            }, []);
-
-            const currentDay = PROGRAM_ROTATION[rotationIndex];
-
-            const handleUpdateUnit = async (newUnit) => {
-                setUnit(newUnit);
-                if (db) await saveToStore(db, 'settings', { key: 'unit', value: newUnit });
-            };
-
-            const handleUpdateRotation = async (newIndex) => {
-                setRotationIndex(newIndex);
-                if (db) await saveToStore(db, 'settings', { key: 'rotationIndex', value: newIndex });
-            };
-
-            const advanceRotation = (currentIndex) => {
-                return (currentIndex + 1) % PROGRAM_ROTATION.length;
-            };
-
-            const getPreviousWorkoutStats = (dayId) => {
-                const pastWorkouts = history.filter(h => h.dayId === dayId && !h.isRestDay);
-                return pastWorkouts.length > 0 ? pastWorkouts[0] : null;
-            };
-
-            const handleMarkRestDay = async () => {
-                const timestamp = new Date().toLocaleString();
-                const logEntry = {
-                    id: Date.now(),
-                    date: timestamp,
-                    dayId: currentDay.id,
-                    dayName: currentDay.name,
-                    isRestDay: true
-                };
-
-                if (db) await saveToStore(db, 'history', logEntry);
-                setHistory([logEntry, ...history]);
-                
-                const nextIdx = advanceRotation(rotationIndex);
-                await handleUpdateRotation(nextIdx);
-                alert(`Logged Rest Day securely inside database storage!`);
-            };
-
-            const handleStartWorkout = () => {
-                if (currentDay.id === 'rest_day') {
-                    handleMarkRestDay();
-                    return;
-                }
-
-                const prevStats = getPreviousWorkoutStats(currentDay.id);
-                const exercises = EXERCISE_TEMPLATES[currentDay.id].map((ex) => {
-                    const trackingSets = [];
-                    
-                    for (let i = 0; i < ex.earlySets; i++) {
-                        const prevSet = prevStats?.exercises?.find(p => p.name === ex.name)?.sets?.find(s => s.setType === 'Early Set' && s.setNum === i + 1);
-                        trackingSets.push({
-                            id: `set-${Date.now()}-${Math.random()}`,
-                            setType: 'Early Set',
-                            setNum: i + 1,
-                            weight: prevSet?.weight || '',
-                            reps: prevSet?.reps || '',
-                            completed: false,
-                            prevWeight: prevSet?.weight || null,
-                            prevReps: prevSet?.reps || null
-                        });
-                    }
-                    for (let i = 0; i < ex.lastSets; i++) {
-                        const prevSet = prevStats?.exercises?.find(p => p.name === ex.name)?.sets?.find(s => s.setType === 'Last Set');
-                        trackingSets.push({
-                            id: `set-${Date.now()}-${Math.random()}`,
-                            setType: 'Last Set',
-                            setNum: 1,
-                            weight: prevSet?.weight || '',
-                            reps: prevSet?.reps || '',
-                            completed: false,
-                            prevWeight: prevSet?.weight || null,
-                            prevReps: prevSet?.prevReps || prevSet?.reps || null
-                        });
-                    }
-                    return { name: ex.name, sets: trackingSets };
-                });
-
-                setActiveWorkout({
-                    dayId: currentDay.id,
-                    dayName: currentDay.name,
-                    exercises: exercises
-                });
-            };
-
-            const handleUpdateSetField = (exerciseIndex, setIndex, field, value) => {
-                const updated = { ...activeWorkout };
-                updated.exercises[exerciseIndex].sets[setIndex][field] = value;
-                setActiveWorkout(updated);
-            };
-
-            const handleToggleSetComplete = (exerciseIndex, setIndex) => {
-                const updated = { ...activeWorkout };
-                const set = updated.exercises[exerciseIndex].sets[setIndex];
-                if (!set.weight || !set.reps) {
-                    alert("Provide set properties prior to signing off.");
-                    return;
-                }
-                set.completed = !set.completed;
-                setActiveWorkout(updated);
-            };
-
-            const handleFinishWorkout = async () => {
-                const totalSetsTracked = activeWorkout.exercises.flatMap(e => e.sets).filter(s => s.completed).length;
-                if (totalSetsTracked === 0 && !confirm("No metrics checked off. Save default state?")) return;
-
-                const timestamp = new Date().toLocaleString();
-                const completedEntry = {
-                    id: Date.now(),
-                    date: timestamp,
-                    dayId: activeWorkout.dayId,
-                    dayName: activeWorkout.dayName,
-                    isRestDay: false,
-                    exercises: activeWorkout.exercises.map(ex => ({
-                        name: ex.name,
-                        sets: ex.sets.map(s => ({
-                            setType: s.setType,
-                            setNum: s.setNum,
-                            weight: s.completed ? s.weight : '',
-                            reps: s.completed ? s.reps : ''
-                        })).filter(s => s.weight !== '')
-                    }))
-                };
-
-                if (db) await saveToStore(db, 'history', completedEntry);
-                setHistory([completedEntry, ...history]);
-                setActiveWorkout(null);
-
-                const nextIdx = advanceRotation(rotationIndex);
-                await handleUpdateRotation(nextIdx);
-                setActiveTab('history');
-            };
-
-            const handleDeleteHistoryItem = async (id) => {
-                if (confirm("Permanently delete this entry from database records?")) {
-                    if (db) await deleteFromStore(db, 'history', id);
-                    setHistory(history.filter(item => item.id !== id));
-                }
-            };
-
-            // 3. Excel Sheet Generation Logic Function
-            const handleExportToExcel = () => {
-                if (history.length === 0) {
-                    alert("No logs available to export.");
-                    return;
-                }
-
-                // Flatten relational history schema to sequential matrix array tabular structure
-                const tabularRows = [];
-
-                history.forEach((entry) => {
-                    if (entry.isRestDay) {
-                        tabularRows.push({
-                            "Timestamp Log": entry.date,
-                            "Rotation Session Target": entry.dayName,
-                            "Status / Activity Classification": "Rest Plan Triggered",
-                            "Exercise Designation": "N/A",
-                            "Set Sequence Allocation": "N/A",
-                            "Load Intensity Metrics": "N/A",
-                            "Repetition Counts": "N/A"
-                        });
-                    } else {
-                        entry.exercises.forEach((ex) => {
-                            ex.sets.forEach((set) => {
-                                tabularRows.push({
-                                    "Timestamp Log": entry.date,
-                                    "Rotation Session Target": entry.dayName,
-                                    "Status / Activity Classification": "Hypertrophy Execution",
-                                    "Exercise Designation": ex.name,
-                                    "Set Sequence Allocation": set.setType === 'Last Set' ? 'Last Set (Failure)' : `Set ${set.setNum}`,
-                                    "Load Intensity Metrics": `${set.weight} ${unit}`,
-                                    "Repetition Counts": set.reps
-                                });
-                            });
-                        });
-                    }
-                });
-
-                // Generate worksheet architecture via XLSX parser framework
-                const worksheet = XLSX.utils.json_to_sheet(tabularRows);
-                const workbook = XLSX.utils.book_new();
-                XLSX.utils.book_append_sheet(workbook, worksheet, "Workout History Logs");
-
-                // Auto-fit structural column sizing boundaries dynamically
-                const maxColWidth = [{wch: 22}, {wch: 25}, {wch: 22}, {wch: 32}, {wch: 20}, {wch: 15}, {wch: 15}];
-                worksheet['!cols'] = maxColWidth;
-
-                // Download execution pipeline
-                XLSX.writeFile(workbook, `Pure_Bodybuilding_Report_${Date.now()}.xlsx`);
-            };
-
-            if (loading) {
-                return (
-                    <div className="min-h-screen flex flex-col justify-center items-center bg-slate-900 text-slate-400">
-                        <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-                        <p className="text-sm font-semibold tracking-wider uppercase">Hydrating Data Warehouse...</p>
-                    </div>
-                );
-            }
-
-            return (
-                <div className="min-h-screen flex flex-col max-w-md mx-auto bg-slate-900 border-x border-slate-800 shadow-2xl">
-                    
-                    <header className="sticky top-0 bg-slate-950 border-b border-slate-800 p-4 z-40 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <div className="w-3 h-3 bg-emerald-500 rounded-full shadow-lg shadow-emerald-500/50"></div>
-                            <h1 className="text-sm font-black tracking-wider text-white uppercase">Pure Build Storage Pro</h1>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <button 
-                                onClick={() => handleUpdateUnit(unit === 'kgs' ? 'lbs' : 'kgs')}
-                                className="px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-900 border border-slate-800 text-indigo-400 uppercase tracking-wider"
-                            >
-                                {unit}
-                            </button>
-                        </div>
-                    </header>
-
-                    <main className="flex-1 p-4 pb-24 overflow-y-auto">
-                        {activeWorkout ? (
-                            // --- ACTIVE SESSION LAYOUT INTERFACE ---
-                            <div className="space-y-6">
-                                <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 flex justify-between items-center">
-                                    <div>
-                                        <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Active System Loop</p>
-                                        <h2 className="text-lg font-black text-white">{activeWorkout.dayName}</h2>
-                                    </div>
-                                    <button 
-                                        onClick={() => { if(confirm("Discard current metrics?")) setActiveWorkout(null); }}
-                                        className="text-xs px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold"
-                                    >
-                                        Discard
-                                    </button>
-                                </div>
-
-                                {activeWorkout.exercises.map((exercise, exIdx) => (
-                                    <div key={exIdx} className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3">
-                                        <h3 className="font-bold text-slate-200 text-sm border-b border-slate-800 pb-2">{exercise.name}</h3>
-                                        <div className="space-y-2">
-                                            {exercise.sets.map((set, setIdx) => (
-                                                <div 
-                                                    key={set.id} 
-                                                    className={`grid grid-cols-12 gap-2 items-center p-2 rounded-lg transition-all ${
-                                                        set.completed ? 'bg-emerald-950/30 border border-emerald-500/30' : 'bg-slate-900/60 border border-slate-800/60'
-                                                    }`}
-                                                >
-                                                    <div className="col-span-4 text-xs font-bold">
-                                                        <span className={set.setType === 'Last Set' ? 'text-amber-400' : 'text-slate-400'}>
-                                                            {set.setType === 'Last Set' ? 'LAST SET' : `Set ${set.setNum}`}
-                                                        </span>
-                                                        {set.prevWeight && (
-                                                            <div className="text-[10px] text-slate-500 font-normal mt-0.5">
-                                                                Prev: {set.prevWeight}×{set.prevReps}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                    <div className="col-span-3">
-                                                        <input 
-                                                            type="number"
-                                                            placeholder={unit}
-                                                            disabled={set.completed}
-                                                            value={set.weight}
-                                                            onChange={(e) => handleUpdateSetField(exIdx, setIdx, 'weight', e.target.value)}
-                                                            className="w-full text-center bg-slate-950 border border-slate-800 rounded-lg py-2 font-bold text-white text-sm focus:outline-none focus:border-indigo-500"
-                                                        />
-                                                    </div>
-                                                    <div className="col-span-3">
-                                                        <input 
-                                                            type="number"
-                                                            placeholder="reps"
-                                                            disabled={set.completed}
-                                                            value={set.reps}
-                                                            onChange={(e) => handleUpdateSetField(exIdx, setIdx, 'reps', e.target.value)}
-                                                            className="w-full text-center bg-slate-950 border border-slate-800 rounded-lg py-2 font-bold text-white text-sm focus:outline-none focus:border-indigo-500"
-                                                        />
-                                                    </div>
-                                                    <div className="col-span-2 flex justify-end">
-                                                        <button 
-                                                            onClick={() => handleToggleSetComplete(exIdx, setIdx)}
-                                                            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all ${
-                                                                set.completed ? 'bg-emerald-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400 border border-slate-700'
-                                                            }`}
-                                                        >
-                                                            ✓
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                ))}
-
-                                <button 
-                                    onClick={handleFinishWorkout}
-                                    className="w-full bg-indigo-600 text-white font-bold py-4 rounded-xl shadow-lg text-center tracking-wide text-sm"
-                                >
-                                    Commit Log To Local Database
-                                </button>
-                            </div>
-                        ) : activeTab === 'dashboard' ? (
-                            // --- MAIN DASHBOARD VIEW INTERFACE ---
-                            <div className="space-y-6">
-                                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-5 text-center relative overflow-hidden">
-                                    <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-emerald-500 via-indigo-500 to-purple-500"></div>
-                                    <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest block mb-1">Target Strategy Horizon</span>
-                                    <h2 className="text-xl font-black text-white mb-4">{currentDay.name}</h2>
-                                    
-                                    {currentDay.id === 'rest_day' ? (
-                                        <button 
-                                            onClick={handleMarkRestDay}
-                                            className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-4 rounded-xl shadow-lg text-sm uppercase tracking-wider"
-                                        >
-                                            Take Rest Day Break
-                                        </button>
-                                    ) : (
-                                        <div className="space-y-2">
-                                            <button 
-                                                onClick={handleStartWorkout}
-                                                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black py-4 rounded-xl shadow-lg text-sm uppercase tracking-wider"
-                                            >
-                                                Launch Gym Session
-                                            </button>
-                                            <button 
-                                                onClick={handleMarkRestDay}
-                                                className="w-full bg-slate-900 border border-slate-800 text-slate-400 font-medium py-2.5 rounded-xl text-xs"
-                                            >
-                                                Force Log Break (Rest Day)
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="bg-slate-950 border border-slate-800 rounded-2xl p-4">
-                                    <h3 className="text-xs font-bold text-slate-400 tracking-wider uppercase mb-3">Rotational Index Roadmap</h3>
-                                    <div className="space-y-2">
-                                        {PROGRAM_ROTATION.map((item, index) => {
-                                            const isCurrent = index === rotationIndex;
-                                            return (
-                                                <div 
-                                                    key={item.id} 
-                                                    onClick={() => handleUpdateRotation(index)}
-                                                    className={`flex items-center justify-between p-3 rounded-xl cursor-pointer transition-all ${
-                                                        isCurrent 
-                                                            ? 'bg-indigo-950/40 border border-indigo-500/50 text-white font-bold' 
-                                                            : 'bg-slate-900/40 border border-transparent text-slate-500'
-                                                    }`}
-                                                >
-                                                    <span className="text-xs">{index + 1}. {item.name}</span>
-                                                    {isCurrent && <span className="text-[9px] px-2 py-0.5 rounded-full bg-indigo-500 text-slate-950 font-black uppercase tracking-wider">Target</span>}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            // --- HISTORY AND EXCEL EXPORT TAB VIEW ---
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <h2 className="text-md font-bold text-white tracking-tight">Database Log Files</h2>
-                                    <button 
-                                        onClick={handleExportToExcel}
-                                        className="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-black tracking-wider uppercase flex items-center gap-1.5 transition-all shadow-md"
-                                    >
-                                        <span>📊</span> Export Excel
-                                    </button>
-                                </div>
-
-                                {history.length === 0 ? (
-                                    <div className="text-center p-8 border border-dashed border-slate-800 rounded-2xl text-slate-500 text-xs">
-                                        No metrics synced inside the device cache storage yet.
-                                    </div>
-                                ) : (
-                                    history.map((entry) => (
-                                        <div key={entry.id} className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3 relative">
-                                            <button 
-                                                onClick={() => handleDeleteHistoryItem(entry.id)}
-                                                className="absolute top-4 right-4 text-slate-600 hover:text-rose-400 text-[11px] font-medium"
-                                            >
-                                                Delete
-                                            </button>
-                                            <div>
-                                                <span className={`text-[9px] px-2 py-0.5 font-bold tracking-wide rounded uppercase ${
-                                                    entry.isRestDay ? 'bg-amber-500/10 text-amber-400' : 'bg-indigo-500/10 text-indigo-400'
-                                                }`}>
-                                                    {entry.isRestDay ? 'Rest Strategy' : 'Hypertrophy Track'}
-                                                </span>
-                                                <h3 className="font-black text-white text-sm mt-1">{entry.dayName}</h3>
-                                                <p className="text-[10px] text-slate-500 font-mono">{entry.date}</p>
-                                            </div>
-
-                                            {!entry.isRestDay && entry.exercises && (
-                                                <div className="border-t border-slate-900 pt-2 mt-2 space-y-2">
-                                                    {entry.exercises.map((ex, idx) => (
-                                                        <div key={idx} className="text-xs">
-                                                            <p className="font-bold text-slate-300">{ex.name}</p>
-                                                            <div className="flex flex-wrap gap-1 mt-1">
-                                                                {ex.sets.map((s, sIdx) => (
-                                                                    <span key={sIdx} className="bg-slate-900 border border-slate-800 px-2 py-0.5 text-[10px] rounded text-slate-400 font-mono">
-                                                                        {s.setType === 'Last Set' ? 'LAST' : `S${s.setNum}`}: <strong className="text-emerald-400">{s.weight}</strong>×{s.reps}
-                                                                    </span>
-                                                                 ))}
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))
-                                )}
-                            </div>
-                        )}
-                    </main>
-
-                    <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-slate-950 border-t border-slate-800 h-16 grid grid-cols-2 z-50">
-                        <button 
-                            onClick={() => setActiveTab('dashboard')}
-                            className={`flex flex-col items-center justify-center text-xs font-bold gap-1 transition-colors ${
-                                activeTab === 'dashboard' ? 'text-indigo-400 bg-slate-900/40' : 'text-slate-500'
-                            }`}
-                        >
-                            <span>🏋️‍♂️</span>
-                            <span>Dashboard</span>
-                        </button>
-                        <button 
-                            onClick={() => setActiveTab('history')}
-                            className={`flex flex-col items-center justify-center text-xs font-bold gap-1 transition-colors ${
-                                activeTab === 'history' ? 'text-indigo-400 bg-slate-900/40' : 'text-slate-500'
-                            }`}
-                        >
-                            <span>📅</span>
-                            <span>Logs & Export</span>
-                        </button>
-                    </nav>
-
+      function renderDailyList() {
+        const date = datePicker.value;
+        const dayData = logs[date] || {};
+        const container = document.getElementById("dailyList");
+        if (config.length === 0) {
+          container.innerHTML = `<p class="text-gray-600 text-center mt-10 text-sm italic">Tap "+ Add Tasks" to begin.</p>`;
+          return;
+        }
+        container.innerHTML = config
+          .map(
+            (t) => `
+                <div class="bg-gray-900 p-4 rounded-xl flex justify-between items-center border border-gray-800">
+                    <span class="font-medium">${t.name}</span>
+                    <input type="number" step="0.5" placeholder="0" value="${dayData[t.name] || ""}" 
+                        onchange="updateLog('${t.name}', this.value)"
+                        class="w-16 bg-gray-850 border-b border-gray-700 text-center text-blue-400 font-bold outline-none">
                 </div>
-            );
-        }
+            `,
+          )
+          .join("");
+      }
 
-        const root = ReactDOM.createRoot(document.getElementById('root'));
-        root.render(<App />);
+      function updateLog(task, val) {
+        const date = datePicker.value;
+        if (!logs[date]) logs[date] = {};
+        logs[date][task] = parseFloat(val) || 0;
+        localStorage.setItem("user_logs", JSON.stringify(logs));
+      }
+
+      // --- BACKUP & RESTORE LOGIC ---
+      function exportData() {
+        const dataStr = JSON.stringify({ config, logs });
+        const dataUri =
+          "data:application/json;charset=utf-8," + encodeURIComponent(dataStr);
+        const exportFileDefaultName = "my_task_backup.json";
+        const linkElement = document.createElement("a");
+        linkElement.setAttribute("href", dataUri);
+        linkElement.setAttribute("download", exportFileDefaultName);
+        linkElement.click();
+      }
+
+      function importData(event) {
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const imported = JSON.parse(e.target.result);
+            if (imported.config && imported.logs) {
+              config = imported.config;
+              logs = imported.logs;
+              localStorage.setItem("user_tasks", JSON.stringify(config));
+              localStorage.setItem("user_logs", JSON.stringify(logs));
+              alert("Data restored successfully!");
+              showPage("mainPage");
+            }
+          } catch (err) {
+            alert("Invalid file format.");
+          }
+        };
+        reader.readAsText(event.target.files[0]);
+      }
+
+      // --- CHART LOGIC ---
+      let myChart = null;
+      function setupGraph() {
+        const select = document.getElementById("graphSelect");
+        if (config.length === 0) {
+          document.getElementById("progressSummary").innerHTML =
+            "Add a task first!";
+          return;
+        }
+        select.innerHTML = config
+          .map((t) => `<option value="${t.name}">${t.name}</option>`)
+          .join("");
+        renderChart();
+      }
+
+      function renderChart() {
+        const taskName = document.getElementById("graphSelect").value;
+        const taskObj = config.find((t) => t.name === taskName);
+        const maxGoalAcrossTasks =
+          config.length > 0 ? Math.max(...config.map((t) => t.goal)) : 10;
+        const dates = Object.keys(logs).sort();
+        let totalDone = 0;
+        const history = dates.map((d) => {
+          totalDone += logs[d][taskName] || 0;
+          return totalDone;
+        });
+
+        const ctx = document.getElementById("progressChart").getContext("2d");
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: dates.map((d) => d.split("-").slice(1).join("/")),
+            datasets: [
+              {
+                data: history,
+                borderColor: "#3b82f6",
+                backgroundColor: "rgba(59, 130, 246, 0.1)",
+                fill: true,
+                tension: 0.3,
+                pointBackgroundColor: "#3b82f6",
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: {
+                beginAtZero: true,
+                max: maxGoalAcrossTasks,
+                grid: { color: "#1f2937" },
+                ticks: { color: "#9ca3af" },
+              },
+              x: { grid: { display: false }, ticks: { color: "#9ca3af" } },
+            },
+            plugins: { legend: { display: false } },
+          },
+        });
+
+        const remaining = Math.max(0, taskObj.goal - totalDone);
+        const percent = ((totalDone / taskObj.goal) * 100).toFixed(1);
+        document.getElementById("progressSummary").innerHTML = `
+                <div class="text-3xl font-bold text-blue-400">${percent}%</div>
+                <div class="text-gray-400 text-sm mt-1">Goal: ${taskObj.goal}h | Done: ${totalDone}h</div>
+                <div class="mt-4 text-emerald-400 font-semibold">${remaining} hours to go!</div>
+            `;
+      }
+
+      window.onload = renderDailyList;
     </script>
-</body>
+  </body>
 </html>
